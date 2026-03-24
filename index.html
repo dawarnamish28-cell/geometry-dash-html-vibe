@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Geometry Dash</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Arial Black',Arial,sans-serif;}
+  #wrap{position:relative;width:100vw;height:100vh;}
+  canvas{display:block;width:100%;height:100%;}
+
+  /* ── HUD ── */
+  #hud{position:absolute;top:0;left:0;right:0;padding:16px 28px;
+    display:flex;justify-content:space-between;align-items:center;
+    pointer-events:none;z-index:10;}
+  #hud span{color:#fff;font-size:15px;letter-spacing:2px;
+    text-shadow:0 0 10px rgba(0,0,0,.9),0 2px 4px #000;}
+  #hAttempts{opacity:.75;}
+  #muteBtn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+    color:#fff;font-size:16px;width:34px;height:34px;border-radius:50%;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;pointer-events:all;
+    transition:background .2s;backdrop-filter:blur(4px);}
+  #muteBtn:hover{background:rgba(255,255,255,.22);}
+
+  /* Progress bar */
+  #barWrap{position:absolute;bottom:0;left:0;right:0;height:5px;
+    background:rgba(255,255,255,.08);z-index:10;}
+  #bar{height:100%;width:0%;background:linear-gradient(90deg,#43e97b,#38f9d7);
+    transition:width .08s linear;box-shadow:0 0 8px #43e97b;}
+
+  /* ── OVERLAYS ── */
+  .ov{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    background:rgba(0,0,0,0);backdrop-filter:blur(0px);
+    z-index:20;transition:background .3s;}
+  .ov.show{background:rgba(0,0,0,.70);backdrop-filter:blur(4px);}
+
+  .ov h1{font-size:clamp(32px,5vw,60px);color:#fff;letter-spacing:6px;
+    margin-bottom:8px;text-shadow:0 0 30px #7df,0 0 60px #7df;
+    animation:glow 2.4s ease-in-out infinite;}
+  .ov h2{font-size:clamp(24px,4vw,44px);letter-spacing:4px;margin-bottom:8px;}
+  .ov p{color:#aef;font-size:clamp(11px,1.5vw,15px);letter-spacing:2px;margin-bottom:22px;}
+
+  @keyframes glow{0%,100%{text-shadow:0 0 20px #7df,0 0 40px #7df}
+                  50%{text-shadow:0 0 50px #f7d,0 0 90px #f7d}}
+  @keyframes pop {0%{transform:scale(.5) translateY(20px);opacity:0}
+                  70%{transform:scale(1.1) translateY(-4px)}100%{transform:scale(1);opacity:1}}
+  @keyframes shake{0%,100%{transform:translateX(0)}
+                   20%{transform:translateX(-12px)} 40%{transform:translateX(12px)}
+                   60%{transform:translateX(-8px)}  80%{transform:translateX(8px)}}
+  @keyframes slideIn{from{transform:translateY(-30px);opacity:0}to{transform:translateY(0);opacity:1}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes starFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+
+  .btn{padding:clamp(8px,1.2vw,14px) clamp(20px,3vw,42px);
+    font-size:clamp(11px,1.4vw,16px);font-family:inherit;
+    letter-spacing:2px;border:none;border-radius:10px;cursor:pointer;
+    text-transform:uppercase;transition:transform .15s,box-shadow .15s,filter .15s;
+    margin:5px;position:relative;overflow:hidden;}
+  .btn::after{content:'';position:absolute;inset:0;
+    background:linear-gradient(135deg,rgba(255,255,255,.15),transparent);
+    pointer-events:none;}
+  .btn:hover{transform:scale(1.08);filter:brightness(1.15);}
+  .btn:active{transform:scale(.96);}
+
+  #playBtn{background:linear-gradient(135deg,#43e97b,#38f9d7);color:#000;
+    box-shadow:0 4px 24px rgba(67,233,123,.55);}
+  #retryBtn{background:linear-gradient(135deg,#f093fb,#f5576c);color:#fff;
+    box-shadow:0 4px 24px rgba(245,87,108,.55);}
+  #nextBtn{background:linear-gradient(135deg,#43e97b,#38f9d7);color:#000;
+    box-shadow:0 4px 24px rgba(67,233,123,.55);}
+  .smBtn{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;
+    box-shadow:0 2px 12px rgba(102,126,234,.4);}
+
+  .lvRow{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;justify-content:center;}
+  .lvBtn{background:linear-gradient(135deg,#2c3e72,#4a2070);color:#fff;
+    font-size:clamp(10px,1.2vw,13px);padding:clamp(6px,.9vw,10px) clamp(12px,1.8vw,20px);
+    box-shadow:0 2px 10px rgba(102,126,234,.3);border:1px solid rgba(255,255,255,.1);}
+  .lvBtn.on{background:linear-gradient(135deg,#f093fb,#f5576c);
+    box-shadow:0 3px 16px rgba(245,87,108,.5);}
+
+  #hint{color:#444;font-size:clamp(9px,1.1vw,12px);margin-top:16px;letter-spacing:2px;}
+
+  /* decorative orb on menu */
+  .menuOrb{width:clamp(60px,8vw,100px);height:clamp(60px,8vw,100px);
+    border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3,#43e97b88,#38f9d700);
+    border:2px solid #43e97b66;margin-bottom:20px;
+    animation:starFloat 3s ease-in-out infinite,spin 8s linear infinite;}
+
+  /* flash overlay for death */
+  #flash{position:absolute;inset:0;pointer-events:none;z-index:15;
+    background:#f55;opacity:0;transition:opacity .08s;}
+
+  /* best percent badge */
+  #bestBadge{position:absolute;top:50px;right:28px;color:#ffe066;
+    font-size:11px;letter-spacing:1px;pointer-events:none;z-index:10;
+    text-shadow:0 0 8px #ffe066;opacity:0;transition:opacity .5s;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="flash"></div>
+
+  <div id="hud">
+    <span id="hAttempts">Attempts: 1</span>
+    <span id="hLevel">STEREO MADNESS</span>
+    <span id="hPct">0%</span>
+    <button id="muteBtn" onclick="toggleMute()">🔊</button>
+  </div>
+  <div id="barWrap"><div id="bar"></div></div>
+  <div id="bestBadge">BEST: 0%</div>
+
+  <!-- ── MENU ── -->
+  <div class="ov show" id="ovMenu">
+    <div class="menuOrb"></div>
+    <h1>GEOMETRY DASH</h1>
+    <p id="menuSub">Select a level and survive</p>
+    <div class="lvRow" id="lvRow"></div>
+    <button class="btn" id="playBtn" onclick="startGame()">▶ PLAY</button>
+    <p id="hint">SPACE · CLICK · TAP — to jump &nbsp;|&nbsp; Hold for multiple jumps</p>
+  </div>
+
+  <!-- ── DEATH ── -->
+  <div class="ov" id="ovDead" style="display:none">
+    <h2 style="color:#f55" id="deadTitle">💀 YOU DIED</h2>
+    <p id="dPct">Reached: 0%</p>
+    <button class="btn" id="retryBtn" onclick="retry()">↺ RETRY</button>
+    <button class="btn smBtn" style="margin-top:6px" onclick="menu()">⬅ MENU</button>
+  </div>
+
+  <!-- ── WIN ── -->
+  <div class="ov" id="ovWin" style="display:none">
+    <h2 style="color:#ffe066;animation:pop .6s both">🏆 LEVEL COMPLETE!</h2>
+    <p id="wMsg">Amazing run!</p>
+    <div style="display:flex;gap:10px;margin-top:4px">
+      <button class="btn" id="nextBtn" onclick="nextLv()">NEXT ▶</button>
+      <button class="btn smBtn" onclick="menu()">⬅ MENU</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  CANVAS SETUP — true fullscreen, pixel-perfect
+// ════════════════════════════════════════════════════════════════
+const cv  = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W, H, GY, T, PS, SPD, GRAV, JUMPV;
+
+function resize() {
+  W = cv.width  = window.innerWidth;
+  H = cv.height = window.innerHeight;
+  T    = Math.round(H / 11);          // tile size scales with screen
+  GY   = H - Math.round(H / 5.5);    // ground Y
+  PS   = Math.round(T * 0.85);        // player size
+  SPD  = T * 0.145;
+  GRAV = T * 0.016;
+  JUMPV= -(T * 0.355);
+}
+resize();
+window.addEventListener('resize', () => { resize(); if(phase==='play') buildCollision(); });
+
+// ════════════════════════════════════════════════════════════════
+//  LEVEL DATA
+//  t:'G'=ground block, 'B'=platform block, 'S'=spike, 'O'=yellow orb, 'P'=pad
+//  c=column, r=row above ground (0=sitting on ground)
+// ════════════════════════════════════════════════════════════════
+const LEVELS = [
+
+  // ── 1: STEREO MADNESS ──────────────────────────────────────
+  { name:'STEREO MADNESS', diff:'⭐ Easy', cols:115,
+    bg:['#07072a','#12093a','#1a0e3a'],
+    gc:'#4422aa', bc:'#7755cc', sc:'#ff3366', oc:'#FFE000',
+    pc:'#43e97b', pa:'#38f9d7',
+    bgBuildingColor:'#1a0a44',
+    obs:[
+      {t:'S',c:13},{t:'S',c:14},
+      {t:'B',c:19,r:1},{t:'S',c:20},
+      {t:'S',c:26},{t:'S',c:27},{t:'S',c:28},
+      {t:'B',c:33,r:1},{t:'B',c:34,r:1},{t:'S',c:35},
+      {t:'O',c:38,r:2},
+      {t:'S',c:41},{t:'S',c:42},
+      {t:'B',c:47,r:1},{t:'B',c:48,r:2},{t:'B',c:49,r:3},
+      {t:'S',c:55},{t:'S',c:56},{t:'S',c:57},
+      {t:'B',c:61,r:1},{t:'B',c:62,r:1},{t:'S',c:63},
+      {t:'O',c:66,r:3},
+      {t:'S',c:69},{t:'S',c:70},
+      {t:'B',c:75,r:1},{t:'B',c:76,r:1},{t:'S',c:75},{t:'S',c:76},
+      {t:'S',c:82},{t:'S',c:83},
+      {t:'B',c:88,r:1},{t:'B',c:89,r:2},{t:'S',c:90},
+      {t:'S',c:95},{t:'S',c:96},{t:'S',c:97},
+      {t:'B',c:102,r:1},{t:'B',c:103,r:1},{t:'S',c:104},
+      {t:'O',c:107,r:2},
+      {t:'S',c:110},{t:'S',c:111},
+    ]
+  },
+
+  // ── 2: BACK ON TRACK ───────────────────────────────────────
+  { name:'BACK ON TRACK', diff:'⭐⭐ Normal', cols:140,
+    bg:['#04101e','#091a30','#0d2137'],
+    gc:'#1a3d88', bc:'#2f66cc', sc:'#ff6600', oc:'#FFE000',
+    pc:'#f093fb', pa:'#f5576c',
+    bgBuildingColor:'#0a1a3a',
+    obs:[
+      {t:'S',c:10},{t:'S',c:11},{t:'S',c:12},
+      {t:'B',c:17,r:1},{t:'S',c:18},
+      {t:'S',c:22},{t:'S',c:23},
+      {t:'B',c:28,r:1},{t:'B',c:29,r:2},{t:'S',c:28},
+      {t:'O',c:32,r:3},
+      {t:'S',c:35},{t:'S',c:36},{t:'S',c:37},
+      {t:'B',c:42,r:1},{t:'B',c:43,r:1},{t:'S',c:44},
+      {t:'S',c:50},{t:'S',c:51},
+      {t:'B',c:56,r:1},{t:'B',c:57,r:2},{t:'B',c:58,r:3},{t:'B',c:59,r:2},{t:'B',c:60,r:1},
+      {t:'S',c:65},{t:'S',c:66},{t:'S',c:67},
+      {t:'O',c:70,r:2},
+      {t:'B',c:73,r:1},{t:'B',c:74,r:1},{t:'S',c:73},{t:'S',c:74},
+      {t:'S',c:80},{t:'S',c:81},
+      {t:'B',c:86,r:1},{t:'B',c:87,r:2},{t:'B',c:88,r:3},
+      {t:'S',c:94},{t:'S',c:95},{t:'S',c:96},
+      {t:'B',c:101,r:1},{t:'B',c:102,r:1},{t:'S',c:101},{t:'S',c:102},
+      {t:'O',c:106,r:3},
+      {t:'S',c:109},{t:'S',c:110},
+      {t:'B',c:116,r:1},{t:'B',c:117,r:2},{t:'B',c:118,r:3},
+      {t:'S',c:123},{t:'S',c:124},{t:'S',c:125},
+      {t:'B',c:130,r:1},{t:'S',c:131},{t:'S',c:132},
+      {t:'S',c:137},{t:'S',c:138},
+    ]
+  },
+
+  // ── 3: DRY OUT ─────────────────────────────────────────────
+  { name:'DRY OUT', diff:'⭐⭐⭐ Hard', cols:160,
+    bg:['#150800','#2a1000','#3a1800'],
+    gc:'#772200', bc:'#bb4400', sc:'#ff2200', oc:'#FFE000',
+    pc:'#ffe066', pa:'#ff9900',
+    bgBuildingColor:'#2a1000',
+    obs:[
+      {t:'S',c:9},{t:'S',c:10},
+      {t:'B',c:14,r:1},{t:'S',c:15},
+      {t:'S',c:19},{t:'S',c:20},{t:'S',c:21},
+      {t:'B',c:26,r:1},{t:'B',c:27,r:2},{t:'B',c:28,r:3},{t:'B',c:29,r:2},{t:'B',c:30,r:1},
+      {t:'O',c:33,r:4},
+      {t:'S',c:36},{t:'S',c:37},{t:'S',c:38},
+      {t:'B',c:43,r:1},{t:'B',c:44,r:1},{t:'S',c:43},{t:'S',c:44},
+      {t:'S',c:50},{t:'S',c:51},
+      {t:'B',c:56,r:1},{t:'B',c:57,r:2},{t:'B',c:58,r:3},{t:'B',c:59,r:4},
+      {t:'S',c:64},{t:'S',c:65},{t:'S',c:66},{t:'S',c:67},
+      {t:'O',c:70,r:2},
+      {t:'B',c:73,r:1},{t:'B',c:74,r:2},{t:'S',c:73},
+      {t:'S',c:79},{t:'S',c:80},
+      {t:'B',c:85,r:1},{t:'B',c:86,r:1},{t:'S',c:85},{t:'S',c:86},
+      {t:'S',c:92},{t:'S',c:93},{t:'S',c:94},
+      {t:'B',c:99,r:1},{t:'B',c:100,r:2},{t:'B',c:101,r:3},{t:'B',c:102,r:4},
+      {t:'O',c:105,r:5},
+      {t:'S',c:108},{t:'S',c:109},{t:'S',c:110},
+      {t:'B',c:116,r:1},{t:'B',c:117,r:1},{t:'S',c:116},{t:'S',c:117},
+      {t:'S',c:124},{t:'S',c:125},{t:'S',c:126},{t:'S',c:127},
+      {t:'B',c:132,r:1},{t:'B',c:133,r:2},{t:'B',c:134,r:3},
+      {t:'S',c:140},{t:'S',c:141},
+      {t:'B',c:146,r:1},{t:'B',c:147,r:2},{t:'S',c:148},
+      {t:'S',c:153},{t:'S',c:154},{t:'S',c:155},
+    ]
+  },
+
+  // ── 4: BASE AFTER BASE ─────────────────────────────────────
+  { name:'BASE AFTER BASE', diff:'⭐⭐⭐⭐ Harder', cols:175,
+    bg:['#001a10','#002a18','#003a22'],
+    gc:'#006622', bc:'#009933', sc:'#ff4400', oc:'#00ffcc',
+    pc:'#00ffcc', pa:'#00ff88',
+    bgBuildingColor:'#002210',
+    obs:[
+      {t:'S',c:8},{t:'S',c:9},
+      {t:'B',c:13,r:1},{t:'B',c:14,r:2},{t:'S',c:13},
+      {t:'S',c:18},{t:'S',c:19},{t:'S',c:20},
+      {t:'B',c:25,r:1},{t:'B',c:26,r:1},{t:'B',c:27,r:1},{t:'S',c:25},{t:'S',c:26},{t:'S',c:27},
+      {t:'O',c:30,r:3},
+      {t:'S',c:33},{t:'S',c:34},
+      {t:'B',c:39,r:1},{t:'B',c:40,r:2},{t:'B',c:41,r:3},{t:'B',c:42,r:4},
+      {t:'S',c:47},{t:'S',c:48},{t:'S',c:49},{t:'S',c:50},
+      {t:'B',c:55,r:1},{t:'B',c:56,r:2},{t:'S',c:57},
+      {t:'O',c:60,r:2},
+      {t:'S',c:63},{t:'S',c:64},
+      {t:'B',c:69,r:1},{t:'B',c:70,r:1},{t:'B',c:71,r:1},{t:'S',c:69},{t:'S',c:70},{t:'S',c:71},
+      {t:'S',c:77},{t:'S',c:78},{t:'S',c:79},
+      {t:'B',c:84,r:1},{t:'B',c:85,r:2},{t:'B',c:86,r:3},{t:'B',c:87,r:2},{t:'B',c:88,r:1},
+      {t:'S',c:93},{t:'S',c:94},
+      {t:'O',c:97,r:4},
+      {t:'B',c:101,r:1},{t:'B',c:102,r:1},{t:'S',c:103},
+      {t:'S',c:108},{t:'S',c:109},{t:'S',c:110},{t:'S',c:111},
+      {t:'B',c:116,r:1},{t:'B',c:117,r:2},{t:'B',c:118,r:3},{t:'B',c:119,r:4},
+      {t:'S',c:124},{t:'S',c:125},
+      {t:'B',c:130,r:1},{t:'B',c:131,r:1},{t:'S',c:130},{t:'S',c:131},
+      {t:'O',c:135,r:2},
+      {t:'S',c:138},{t:'S',c:139},{t:'S',c:140},
+      {t:'B',c:145,r:1},{t:'B',c:146,r:2},{t:'B',c:147,r:3},
+      {t:'S',c:153},{t:'S',c:154},
+      {t:'B',c:159,r:1},{t:'S',c:160},{t:'S',c:161},
+      {t:'S',c:167},{t:'S',c:168},{t:'S',c:169},{t:'S',c:170},
+    ]
+  },
+
+  // ── 5: CANT LET GO ─────────────────────────────────────────
+  { name:"CAN'T LET GO", diff:'⭐⭐⭐⭐⭐ Insane', cols:190,
+    bg:['#1a001a','#280028','#380038'],
+    gc:'#660066', bc:'#990099', sc:'#ff00ff', oc:'#ffffff',
+    pc:'#ff66ff', pa:'#cc00ff',
+    bgBuildingColor:'#200020',
+    obs:[
+      {t:'S',c:7},{t:'S',c:8},{t:'S',c:9},
+      {t:'B',c:13,r:1},{t:'S',c:14},{t:'S',c:15},
+      {t:'S',c:19},{t:'S',c:20},{t:'S',c:21},{t:'S',c:22},
+      {t:'B',c:27,r:1},{t:'B',c:28,r:2},{t:'B',c:29,r:3},{t:'S',c:27},{t:'S',c:28},
+      {t:'O',c:32,r:4},
+      {t:'S',c:35},{t:'S',c:36},
+      {t:'B',c:41,r:1},{t:'B',c:42,r:1},{t:'B',c:43,r:1},{t:'B',c:44,r:1},
+      {t:'S',c:41},{t:'S',c:42},{t:'S',c:43},{t:'S',c:44},
+      {t:'S',c:49},{t:'S',c:50},{t:'S',c:51},
+      {t:'B',c:56,r:1},{t:'B',c:57,r:2},{t:'B',c:58,r:3},{t:'B',c:59,r:4},{t:'B',c:60,r:5},
+      {t:'S',c:65},{t:'S',c:66},{t:'S',c:67},{t:'S',c:68},
+      {t:'O',c:71,r:3},
+      {t:'B',c:75,r:1},{t:'B',c:76,r:2},{t:'S',c:77},
+      {t:'S',c:81},{t:'S',c:82},{t:'S',c:83},
+      {t:'B',c:88,r:1},{t:'B',c:89,r:1},{t:'B',c:90,r:1},{t:'S',c:88},{t:'S',c:89},{t:'S',c:90},
+      {t:'S',c:96},{t:'S',c:97},
+      {t:'O',c:100,r:5},
+      {t:'B',c:104,r:1},{t:'B',c:105,r:2},{t:'B',c:106,r:3},{t:'B',c:107,r:4},
+      {t:'S',c:112},{t:'S',c:113},{t:'S',c:114},{t:'S',c:115},
+      {t:'B',c:120,r:1},{t:'B',c:121,r:2},{t:'S',c:122},
+      {t:'S',c:126},{t:'S',c:127},{t:'S',c:128},
+      {t:'B',c:133,r:1},{t:'B',c:134,r:1},{t:'B',c:135,r:1},{t:'B',c:136,r:1},
+      {t:'S',c:133},{t:'S',c:134},{t:'S',c:135},{t:'S',c:136},
+      {t:'O',c:140,r:4},
+      {t:'S',c:143},{t:'S',c:144},{t:'S',c:145},
+      {t:'B',c:150,r:1},{t:'B',c:151,r:2},{t:'B',c:152,r:3},{t:'B',c:153,r:4},{t:'B',c:154,r:5},
+      {t:'S',c:159},{t:'S',c:160},{t:'S',c:161},{t:'S',c:162},
+      {t:'B',c:167,r:1},{t:'S',c:168},{t:'S',c:169},
+      {t:'S',c:174},{t:'S',c:175},{t:'S',c:176},{t:'S',c:177},
+      {t:'B',c:182,r:1},{t:'B',c:183,r:2},{t:'S',c:184},
+      {t:'S',c:187},{t:'S',c:188},{t:'S',c:189},
+    ]
+  }
+];
+
+// ════════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════════
+let lv=0, attempts=1, phase='menu', bestPct=[0,0,0,0,0];
+let pl, cam, parts, trails, stars, bgBuildings, pulse;
+let solids=[], spikes=[], orbs=[];
+let screenFlash=0;         // 0–1 flash intensity
+let bgScrollX=0;           // parallax
+let groundTileAnim=0;      // ground animation offset
+
+// ════════════════════════════════════════════════════════════════
+//  BUILD LEVEL BUTTONS
+// ════════════════════════════════════════════════════════════════
+function buildLvButtons() {
+  const row=document.getElementById('lvRow');
+  row.innerHTML='';
+  LEVELS.forEach((l,i)=>{
+    const b=document.createElement('button');
+    b.className='btn lvBtn'+(i===0?' on':'');
+    b.id='lb'+i;
+    b.innerHTML=`${l.diff}<br><span style="font-size:.85em;letter-spacing:1px">${l.name}</span>`;
+    b.onclick=()=>pickLv(i);
+    row.appendChild(b);
+  });
+}
+buildLvButtons();
+
+// ════════════════════════════════════════════════════════════════
+//  COLLISION BUILD
+// ════════════════════════════════════════════════════════════════
+function buildCollision() {
+  const d=LEVELS[lv];
+  solids=[]; spikes=[]; orbs=[];
+  // Ground as one wide solid
+  solids.push({x:-T*5, y:GY, w:(d.cols+20)*T, h:H*2});
+  for (const o of d.obs) {
+    const r=o.r||0;
+    const wx=o.c*T, wy=GY-(r+1)*T;
+    if (o.t==='B') solids.push({x:wx, y:wy, w:T, h:T});
+    if (o.t==='S') spikes.push({x:wx+Math.round(T*.17), y:wy+Math.round(T*.3), w:T-Math.round(T*.34), h:T-Math.round(T*.3)});
+    if (o.t==='O') orbs.push({x:wx+T/2, y:wy+T/2, r:T*.42, used:false});
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════════
+function initGame() {
+  buildCollision();
+  pl={x:2.5*T, y:GY-PS, vy:0, onGround:false, rot:0, dead:false, won:false, jumpFlash:0};
+  cam={x:0, shake:0};
+  parts=[]; trails=[];
+  pulse=0; screenFlash=0; bgScrollX=0; groundTileAnim=0;
+
+  // Background stars (3 layers)
+  stars=[];
+  for(let i=0;i<120;i++) stars.push({
+    x:Math.random()*W*4, y:Math.random()*GY*.85,
+    sz:Math.random()*2.8+.3,
+    spd:Math.random()*.55+.08,
+    layer:Math.floor(Math.random()*3),
+    a:Math.random()*.7+.3
+  });
+
+  // Background buildings/silhouettes
+  bgBuildings=[];
+  for(let i=0;i<28;i++) bgBuildings.push({
+    x:Math.random()*W*4,
+    y:GY-Math.random()*(GY*.6)-GY*.08,
+    w:T*(Math.random()*2+1),
+    h:GY*(Math.random()*.5+.1),
+    layer:i%3
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  PHYSICS
+// ════════════════════════════════════════════════════════════════
+function updatePlayer() {
+  if (pl.dead||pl.won) return;
+
+  pl.jumpFlash=Math.max(0,pl.jumpFlash-.06);
+  pl.x += SPD;
+  pl.vy += GRAV;
+  pl.y  += pl.vy;
+  pl.onGround=false;
+  groundTileAnim += SPD;
+
+  // ── SOLID COLLISIONS ──────────────────────────────────────
+  for (const s of solids) {
+    const pL=pl.x, pR=pl.x+PS, pT=pl.y, pB=pl.y+PS;
+    if (pR<=s.x||pL>=s.x+s.w||pB<=s.y||pT>=s.y+s.h) continue;
+    const dTop   = pB - s.y;
+    const dBottom= (s.y+s.h) - pT;
+    const dLeft  = pR - s.x;
+    const dRight = (s.x+s.w) - pL;
+    const minH   = Math.min(dLeft, dRight);
+    const minV   = Math.min(dTop, dBottom);
+    if (minV <= minH+2) {
+      if (dTop < dBottom) {           // land on top
+        pl.y  = s.y - PS;
+        pl.vy = 0;
+        pl.onGround = true;
+      } else {                        // hit ceiling
+        pl.y  = s.y + s.h;
+        pl.vy = Math.abs(pl.vy)*.15;
+      }
+    } else {
+      // wall hit = death
+      pl.dead=true; triggerDeath(); return;
+    }
+  }
+
+  // ── SPIKE COLLISIONS ─────────────────────────────────────
+  const slim=Math.round(PS*.12);
+  for (const s of spikes) {
+    if (pl.x+slim<s.x+s.w && pl.x+PS-slim>s.x &&
+        pl.y+slim<s.y+s.h && pl.y+PS-slim>s.y) {
+      pl.dead=true; triggerDeath(); return;
+    }
+  }
+
+  // ── ORB COLLISIONS ───────────────────────────────────────
+  for (const o of orbs) {
+    if (o.used) continue;
+    const dx=pl.x+PS/2-o.x, dy=pl.y+PS/2-o.y;
+    if (Math.sqrt(dx*dx+dy*dy) < o.r+PS*.35 && isJumping) {
+      o.used=true;
+      pl.vy=JUMPV*1.1;
+      pl.onGround=false;
+      sfxOrb();
+      spawnOrbFX(o.x-cam.x, o.y);
+    }
+  }
+
+  // ── ROTATION ─────────────────────────────────────────────
+  if (pl.onGround) {
+    const snap=Math.round(pl.rot/90)*90;
+    pl.rot+=(snap-pl.rot)*.28;
+  } else {
+    pl.rot+=7;
+  }
+
+  // ── TRAIL ────────────────────────────────────────────────
+  trails.unshift({x:pl.x-cam.x, y:pl.y, a:.6});
+  if (trails.length>14) trails.pop();
+
+  // ── WIN ──────────────────────────────────────────────────
+  if (pl.x>=(LEVELS[lv].cols-5)*T) { pl.won=true; triggerWin(); }
+
+  // ── FELL OFF ─────────────────────────────────────────────
+  if (pl.y>H+60) { pl.dead=true; triggerDeath(); }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  JUMP INPUT
+// ════════════════════════════════════════════════════════════════
+let isJumping=false;
+function tryJump() {
+  if (phase!=='play') return;
+  isJumping=true;
+  if (pl.onGround) {
+    pl.vy=JUMPV; pl.onGround=false; pl.jumpFlash=1;
+    sfxJump();
+    const d=LEVELS[lv];
+    for(let i=0;i<8;i++) spawnParticle(pl.x-cam.x+PS/2, pl.y+PS, d.pa, 'up');
+  }
+  setTimeout(()=>isJumping=false,200);
+}
+document.addEventListener('keydown', e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();tryJump();}
+});
+cv.addEventListener('mousedown', tryJump);
+cv.addEventListener('touchstart', e=>{e.preventDefault();tryJump();},{passive:false});
+
+// ════════════════════════════════════════════════════════════════
+//  EVENTS
+// ════════════════════════════════════════════════════════════════
+function triggerDeath() {
+  stopMusic(); sfxDeath();
+  screenFlash=1;
+  cam.shake=18;
+  const d=LEVELS[lv];
+  const sx=pl.x-cam.x+PS/2, sy=pl.y+PS/2;
+  for(let i=0;i<50;i++){
+    spawnParticle(sx,sy,d.pc,'burst');
+    spawnParticle(sx,sy,d.pa,'burst');
+  }
+  // Spawn shards
+  for(let i=0;i<8;i++){
+    const ang=i/8*Math.PI*2;
+    parts.push({x:sx,y:sy,col:'#fff',
+      vx:Math.cos(ang)*SPD*2.5,vy:Math.sin(ang)*SPD*2.5-3,
+      life:1,sz:6,shape:'shard',rot:Math.random()*360});
+  }
+  phase='dead';
+  const pct=getPct();
+  if(pct>bestPct[lv]) bestPct[lv]=pct;
+  document.getElementById('dPct').textContent='Reached: '+pct+'%  (Best: '+bestPct[lv]+'%)';
+  setTimeout(()=>{
+    const el=document.getElementById('ovDead');
+    el.style.display='flex'; el.classList.add('show');
+  },550);
+}
+
+function triggerWin() {
+  stopMusic(); sfxWin();
+  const d=LEVELS[lv];
+  bestPct[lv]=100;
+  for(let i=0;i<80;i++){
+    const c=['#ffe066','#43e97b','#f093fb','#38f9d7','#fff','#ff9900'][i%6];
+    spawnParticle(Math.random()*W, Math.random()*H*.6, c, 'burst');
+  }
+  phase='win';
+  setTimeout(()=>{
+    document.getElementById('wMsg').textContent=d.name+' — 100% Complete! 🎉';
+    const el=document.getElementById('ovWin');
+    el.style.display='flex'; el.classList.add('show');
+  },750);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  CAMERA
+// ════════════════════════════════════════════════════════════════
+function updateCam() {
+  const target=pl.x - W*.3;
+  cam.x += (target-cam.x)*.13;
+  if(cam.x<0) cam.x=0;
+  cam.shake = Math.max(0, cam.shake*.78);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  PARTICLES
+// ════════════════════════════════════════════════════════════════
+function spawnParticle(x,y,col,mode='normal'){
+  const p={x,y,col,life:1,sz:Math.random()*8+2,shape:'rect',rot:Math.random()*360};
+  if(mode==='up')   { p.vx=(Math.random()-.5)*4; p.vy=Math.random()*2+1; p.sz=Math.random()*5+2; }
+  if(mode==='burst'){ p.vx=(Math.random()-.5)*9; p.vy=(Math.random()-1.8)*8; }
+  if(mode==='normal'){ p.vx=(Math.random()-.5)*5; p.vy=(Math.random()-1.5)*5; }
+  parts.push(p);
+}
+function spawnOrbFX(x,y){
+  for(let i=0;i<12;i++) spawnParticle(x,y,'#FFE000','burst');
+  for(let i=0;i<6;i++)  spawnParticle(x,y,'#fff','burst');
+}
+function tickParts(){
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.22; p.life-=.028;
+    if(p.shape==='shard') p.rot+=8;
+    if(p.life<=0) parts.splice(i,1);
+  }
+}
+function drawParts(){
+  for(const p of parts){
+    ctx.save(); ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=p.col;
+    if(p.shape==='shard'){
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot*Math.PI/180);
+      ctx.fillRect(-p.sz/2,-p.sz/4,p.sz,p.sz/2);
+    } else {
+      ctx.fillRect(p.x,p.y,p.sz,p.sz);
+    }
+    ctx.restore();
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  COLOUR UTILS
+// ════════════════════════════════════════════════════════════════
+function h2r(h){h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+function lc(c,a){try{const[r,g,b]=h2r(c);return`rgb(${Math.min(255,r+a)},${Math.min(255,g+a)},${Math.min(255,b+a)})`;}catch{return c;}}
+function dc(c,a){try{const[r,g,b]=h2r(c);return`rgb(${Math.max(0,r-a)},${Math.max(0,g-a)},${Math.max(0,b-a)})`;}catch{return c;}}
+
+// ════════════════════════════════════════════════════════════════
+//  DRAW — BACKGROUND (3-layer parallax)
+// ════════════════════════════════════════════════════════════════
+function drawBG() {
+  const d=LEVELS[lv]; pulse+=.022;
+  // Sky gradient
+  const gr=ctx.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,d.bg[0]); gr.addColorStop(.6,d.bg[1]); gr.addColorStop(1,d.bg[2]);
+  ctx.fillStyle=gr; ctx.fillRect(0,0,W,H);
+
+  // Distant glow orbs in sky
+  for(let i=0;i<3;i++){
+    const cx=((i*W/3+pulse*30)%W);
+    const cy=H*.15+Math.sin(pulse+i)*H*.06;
+    const rg=ctx.createRadialGradient(cx,cy,0,cx,cy,H*.2);
+    rg.addColorStop(0,d.pc+'18'); rg.addColorStop(1,'transparent');
+    ctx.fillStyle=rg; ctx.fillRect(0,0,W,H);
+  }
+
+  // BG buildings (silhouettes) — 3 parallax layers
+  const d3=LEVELS[lv];
+  for(let layer=2;layer>=0;layer--){
+    const pFactor=[.04,.09,.16][layer];
+    const alpha=[.25,.4,.55][layer];
+    ctx.save(); ctx.globalAlpha=alpha;
+    ctx.fillStyle=d3.bgBuildingColor;
+    for(const b of bgBuildings){
+      if(b.layer!==layer) continue;
+      const bx=b.x-cam.x*pFactor;
+      const vbx=((bx%((LEVELS[lv].cols+10)*T))+(LEVELS[lv].cols+10)*T)%(W*2)-W*.3;
+      ctx.fillRect(vbx, b.y, b.w, b.h);
+      // Windows
+      ctx.fillStyle='rgba(255,220,80,.12)';
+      for(let wy=b.y+6;wy<b.y+b.h-8;wy+=12){
+        for(let wx2=vbx+4;wx2<vbx+b.w-4;wx2+=10){
+          if(Math.sin(wy*13.7+wx2*7.3+pulse*2)>.5) ctx.fillRect(wx2,wy,5,7);
+        }
+      }
+      ctx.fillStyle=d3.bgBuildingColor;
+    }
+    ctx.restore();
+  }
+
+  // Stars — 3 parallax layers
+  for(const s of stars){
+    s.x-=s.spd; if(s.x<-10) s.x=W*3.5;
+    const pF=[.06,.12,.22][s.layer];
+    const sx2=s.x-cam.x*pF;
+    if(sx2<-5||sx2>W+5) continue;
+    const twinkle=.55+.45*Math.sin(pulse*2.2+s.x*.03+s.layer);
+    ctx.save(); ctx.globalAlpha=s.a*twinkle;
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(sx2,s.y,s.sz,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DRAW — GROUND
+// ════════════════════════════════════════════════════════════════
+function drawGround() {
+  const d=LEVELS[lv];
+  // Main ground fill with gradient
+  const gg=ctx.createLinearGradient(0,GY,0,H);
+  gg.addColorStop(0,lc(d.gc,20)); gg.addColorStop(.3,d.gc); gg.addColorStop(1,dc(d.gc,30));
+  ctx.save();
+  ctx.shadowColor=d.gc; ctx.shadowBlur=18;
+  ctx.fillStyle=gg; ctx.fillRect(0,GY,W,H-GY);
+  ctx.shadowBlur=0;
+
+  // Animated tile grid on ground
+  ctx.strokeStyle='rgba(255,255,255,.1)'; ctx.lineWidth=1;
+  const off=-(cam.x%T);
+  for(let x=off-T;x<W+T;x+=T){
+    ctx.beginPath(); ctx.moveTo(x,GY); ctx.lineTo(x,H); ctx.stroke();
+  }
+  // Horizontal lines
+  for(let y=GY+T*.4;y<H;y+=T*.4){
+    ctx.globalAlpha=.06; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+
+  // Top edge glow line
+  const lineGr=ctx.createLinearGradient(0,0,W,0);
+  lineGr.addColorStop(0,'transparent'); lineGr.addColorStop(.5,lc(d.gc,60)); lineGr.addColorStop(1,'transparent');
+  ctx.strokeStyle=lineGr; ctx.lineWidth=2;
+  ctx.shadowColor=lc(d.gc,60); ctx.shadowBlur=12;
+  ctx.beginPath(); ctx.moveTo(0,GY); ctx.lineTo(W,GY); ctx.stroke();
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DRAW — OBSTACLES
+// ════════════════════════════════════════════════════════════════
+function drawObs() {
+  const d=LEVELS[lv];
+  for(const o of d.obs){
+    const r=o.r||0;
+    const wx=o.c*T, wy=GY-(r+1)*T;
+    const sx=wx-cam.x;
+    if(sx>W+T*2||sx<-T*2) continue;
+
+    if(o.t==='B') {
+      // Block with gradient, inner detail, glow
+      ctx.save();
+      const bg=ctx.createLinearGradient(sx,wy,sx+T,wy+T);
+      bg.addColorStop(0,lc(d.bc,35)); bg.addColorStop(.5,d.bc); bg.addColorStop(1,dc(d.bc,25));
+      ctx.fillStyle=bg; ctx.shadowColor=d.bc; ctx.shadowBlur=9;
+      ctx.fillRect(sx,wy,T,T);
+      ctx.shadowBlur=0;
+      // Inner bevel
+      ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1.5;
+      ctx.strokeRect(sx+1.5,wy+1.5,T-3,T-3);
+      ctx.strokeStyle='rgba(0,0,0,.3)'; ctx.lineWidth=1;
+      ctx.strokeRect(sx+4,wy+4,T-8,T-8);
+      // Corner accents
+      ctx.fillStyle='rgba(255,255,255,.18)';
+      ctx.fillRect(sx+2,wy+2,6,2); ctx.fillRect(sx+2,wy+2,2,6);
+      ctx.restore();
+    }
+
+    if(o.t==='S') {
+      // Spike with 3D-ish shading
+      ctx.save(); ctx.shadowColor=d.sc; ctx.shadowBlur=12;
+      // Shadow spike (offset for depth)
+      ctx.globalAlpha=.25; ctx.fillStyle=dc(d.sc,40);
+      ctx.beginPath(); ctx.moveTo(sx+3,wy+T); ctx.lineTo(sx+T/2+3,wy+3); ctx.lineTo(sx+T+3,wy+T); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha=1;
+      // Main spike gradient
+      const sg=ctx.createLinearGradient(sx,wy+T,sx+T*.5,wy);
+      sg.addColorStop(0,dc(d.sc,20)); sg.addColorStop(.5,d.sc); sg.addColorStop(1,lc(d.sc,50));
+      ctx.fillStyle=sg;
+      ctx.beginPath(); ctx.moveTo(sx,wy+T); ctx.lineTo(sx+T/2,wy+1); ctx.lineTo(sx+T,wy+T); ctx.closePath(); ctx.fill();
+      // Highlight edge on left face
+      ctx.strokeStyle='rgba(255,255,255,.3)'; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.moveTo(sx,wy+T); ctx.lineTo(sx+T/2,wy+1); ctx.stroke();
+      ctx.restore();
+    }
+
+    if(o.t==='O') {
+      // Yellow jump orb
+      const used=orbs.find(ob=>ob.x===wx+T/2&&ob.y===wy+T/2)?.used;
+      const orbPulse=.75+.25*Math.sin(pulse*3+o.c*.5);
+      ctx.save();
+      ctx.shadowColor=d.oc; ctx.shadowBlur=used?4:20*orbPulse;
+      ctx.globalAlpha=used?.35:1;
+      // Outer glow ring
+      const og=ctx.createRadialGradient(sx+T/2,wy+T/2,0,sx+T/2,wy+T/2,T*.42);
+      og.addColorStop(0,'#fff'); og.addColorStop(.3,d.oc); og.addColorStop(1,d.oc+'00');
+      ctx.fillStyle=og;
+      ctx.beginPath(); ctx.arc(sx+T/2,wy+T/2,T*.5*orbPulse,0,Math.PI*2); ctx.fill();
+      // Core
+      ctx.fillStyle=used?'#555':d.oc;
+      ctx.beginPath(); ctx.arc(sx+T/2,wy+T/2,T*.22,0,Math.PI*2); ctx.fill();
+      // Ring
+      ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(sx+T/2,wy+T/2,T*.33,0,Math.PI*2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DRAW — PLAYER
+// ════════════════════════════════════════════════════════════════
+function drawPlayer() {
+  if(pl.dead) return;
+  const d=LEVELS[lv];
+  const sx=pl.x-cam.x, sy=pl.y;
+
+  // Glowing shadow under player when on ground
+  if(pl.onGround){
+    ctx.save(); ctx.globalAlpha=.35;
+    const shg=ctx.createRadialGradient(sx+PS/2,GY,0,sx+PS/2,GY,PS*.9);
+    shg.addColorStop(0,d.pc+'aa'); shg.addColorStop(1,'transparent');
+    ctx.fillStyle=shg; ctx.fillRect(sx-PS*.4,GY-4,PS*1.8,8); ctx.restore();
+  }
+
+  // Trails — gradient fade
+  for(let i=trails.length-1;i>=0;i--){
+    const t=trails[i]; t.a-=.055;
+    if(t.a<=0){trails.splice(i,1);continue;}
+    const scale=.7+.3*(i/trails.length);
+    const off=(1-scale)*PS*.5;
+    ctx.save(); ctx.globalAlpha=t.a*.8;
+    ctx.strokeStyle=d.pa; ctx.lineWidth=1.5;
+    ctx.strokeRect(t.x+off,t.y+off,PS*scale,PS*scale);
+    ctx.restore();
+  }
+
+  // Main player cube
+  ctx.save();
+  ctx.translate(sx+PS/2, sy+PS/2);
+  ctx.rotate(pl.rot*Math.PI/180);
+
+  // Glow
+  const glowAmt = 18+pl.jumpFlash*14;
+  ctx.shadowColor=d.pc; ctx.shadowBlur=glowAmt;
+
+  // Body gradient
+  const pg=ctx.createLinearGradient(-PS/2,-PS/2,PS/2,PS/2);
+  pg.addColorStop(0,lc(d.pc,25)); pg.addColorStop(.5,d.pc); pg.addColorStop(1,d.pa);
+  ctx.fillStyle=pg; ctx.fillRect(-PS/2,-PS/2,PS,PS);
+
+  // Inner square (darker centre)
+  ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(0,0,0,.42)';
+  const inn=PS*.36;
+  ctx.fillRect(-inn/2,-inn/2,inn,inn);
+
+  // Inner square border
+  ctx.strokeStyle=d.pa+'99'; ctx.lineWidth=1;
+  ctx.strokeRect(-inn/2,-inn/2,inn,inn);
+
+  // Centre dot with glow
+  ctx.fillStyle='#fff'; ctx.shadowColor='#fff'; ctx.shadowBlur=10;
+  ctx.beginPath(); ctx.arc(0,0,PS*.1,0,Math.PI*2); ctx.fill();
+
+  // Outer border
+  ctx.shadowBlur=0; ctx.strokeStyle='rgba(255,255,255,.4)'; ctx.lineWidth=1.8;
+  ctx.strokeRect(-PS/2+1.5,-PS/2+1.5,PS-3,PS-3);
+
+  // Corner triangles (design detail)
+  ctx.fillStyle='rgba(255,255,255,.18)';
+  ctx.beginPath(); ctx.moveTo(-PS/2,-PS/2); ctx.lineTo(-PS/2+PS*.28,-PS/2); ctx.lineTo(-PS/2,-PS/2+PS*.28); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(PS/2,PS/2); ctx.lineTo(PS/2-PS*.28,PS/2); ctx.lineTo(PS/2,PS/2-PS*.28); ctx.closePath(); ctx.fill();
+
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DRAW — SCREEN EFFECTS
+// ════════════════════════════════════════════════════════════════
+function drawScreenFX(){
+  // Death flash
+  screenFlash=Math.max(0,screenFlash-.055);
+  if(screenFlash>0){
+    ctx.save(); ctx.globalAlpha=screenFlash*.55;
+    ctx.fillStyle='#ff3333'; ctx.fillRect(0,0,W,H);
+    ctx.restore();
+  }
+  // Vignette
+  const vg=ctx.createRadialGradient(W/2,H/2,H*.28,W/2,H/2,H*.75);
+  vg.addColorStop(0,'transparent'); vg.addColorStop(1,'rgba(0,0,0,.45)');
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  HUD UPDATES
+// ════════════════════════════════════════════════════════════════
+function getPct(){
+  const d=LEVELS[lv];
+  return Math.max(0,Math.min(100,Math.round((pl.x-2.5*T)/((d.cols-5.5)*T)*100)));
+}
+function updateHUD(){
+  const pct=getPct();
+  document.getElementById('hPct').textContent=pct+'%';
+  document.getElementById('bar').style.width=pct+'%';
+  const bb=document.getElementById('bestBadge');
+  if(bestPct[lv]>0){bb.textContent='BEST: '+bestPct[lv]+'%';bb.style.opacity='1';}
+  else bb.style.opacity='0';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  MAIN LOOP
+// ════════════════════════════════════════════════════════════════
+function loop(){
+  requestAnimationFrame(loop);
+  ctx.clearRect(0,0,W,H);
+
+  // Camera shake offset
+  const shakeX=cam.shake>1?(Math.random()-.5)*cam.shake:0;
+  const shakeY=cam.shake>1?(Math.random()-.5)*cam.shake*.6:0;
+  ctx.save(); ctx.translate(shakeX,shakeY);
+
+  if(phase==='play'){
+    updateCam(); updatePlayer(); tickParts();
+    drawBG(); drawGround(); drawObs(); drawPlayer(); drawParts();
+    updateHUD();
+  } else {
+    // Animate bg on screens
+    if(stars) { for(const s of stars){s.x-=s.spd;if(s.x<-10)s.x=W*3.5;} }
+    drawBG(); drawGround(); tickParts(); drawParts();
+  }
+
+  drawScreenFX();
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  MENU ACTIONS
+// ════════════════════════════════════════════════════════════════
+function pickLv(i){
+  lv=i;
+  document.querySelectorAll('.lvBtn').forEach((b,j)=>b.classList.toggle('on',j===i));
+  document.getElementById('hLevel').textContent=LEVELS[i].name;
+}
+function startGame(){
+  attempts=1; document.getElementById('hAttempts').textContent='Attempts: 1';
+  const el=document.getElementById('ovMenu'); el.classList.remove('show');
+  setTimeout(()=>el.style.display='none',300);
+  initGame(); phase='play'; startMusic();
+}
+function retry(){
+  attempts++; document.getElementById('hAttempts').textContent='Attempts: '+attempts;
+  const el=document.getElementById('ovDead'); el.classList.remove('show');
+  el.style.display='none';
+  initGame(); phase='play'; startMusic();
+}
+function nextLv(){
+  const el=document.getElementById('ovWin'); el.classList.remove('show'); el.style.display='none';
+  if(lv<LEVELS.length-1){
+    lv++; attempts=1;
+    document.getElementById('hAttempts').textContent='Attempts: 1';
+    pickLv(lv); initGame(); phase='play'; startMusic();
+  } else { stopMusic(); menu(); }
+}
+function menu(){
+  stopMusic();
+  ['ovDead','ovWin'].forEach(id=>{const el=document.getElementById(id);el.classList.remove('show');el.style.display='none';});
+  const el=document.getElementById('ovMenu'); el.style.display='flex';
+  requestAnimationFrame(()=>el.classList.add('show'));
+  phase='menu';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  MUSIC ENGINE  (Web Audio API — procedural chiptune per level)
+// ════════════════════════════════════════════════════════════════
+let AC=null, musicNodes=[], musicPlaying=false, currentMusicLv=-1;
+let masterGain=null, muteState=false;
+
+function getAC(){
+  if(!AC){ AC=new(window.AudioContext||window.webkitAudioContext)();
+    masterGain=AC.createGain(); masterGain.gain.value=.7; masterGain.connect(AC.destination); }
+  if(AC.state==='suspended') AC.resume();
+  return AC;
+}
+
+// ── Synth helpers ─────────────────────────────────────────────
+function mkOsc(type,freq,gainVal,when,dur,pan=0){
+  const ac=getAC();
+  const o=ac.createOscillator();
+  const g=ac.createGain();
+  const p=ac.createStereoPanner();
+  o.type=type; o.frequency.value=freq;
+  g.gain.setValueAtTime(gainVal,when);
+  g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+  o.connect(g); g.connect(p); p.pan.value=pan; p.connect(masterGain);
+  o.start(when); o.stop(when+dur+.05);
+  return o;
+}
+function mkBass(freq,gainVal,when,dur){
+  const ac=getAC();
+  const o=ac.createOscillator();
+  const g=ac.createGain();
+  const f=ac.createBiquadFilter();
+  o.type='sawtooth'; o.frequency.value=freq;
+  f.type='lowpass'; f.frequency.value=300; f.Q.value=4;
+  g.gain.setValueAtTime(gainVal,when);
+  g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+  o.connect(f); f.connect(g); g.connect(masterGain);
+  o.start(when); o.stop(when+dur+.05);
+}
+function mkDrum(type,when){
+  const ac=getAC();
+  if(type==='kick'){
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(180,when); o.frequency.exponentialRampToValueAtTime(30,when+.12);
+    g.gain.setValueAtTime(.9,when); g.gain.exponentialRampToValueAtTime(.001,when+.18);
+    o.connect(g); g.connect(masterGain); o.start(when); o.stop(when+.2);
+  } else if(type==='snare'){
+    const buf=ac.createBuffer(1,ac.sampleRate*.1,ac.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1);
+    const src=ac.createBufferSource(), g=ac.createGain(), f=ac.createBiquadFilter();
+    src.buffer=buf; f.type='highpass'; f.frequency.value=1200;
+    g.gain.setValueAtTime(.35,when); g.gain.exponentialRampToValueAtTime(.001,when+.1);
+    src.connect(f); f.connect(g); g.connect(masterGain); src.start(when); src.stop(when+.12);
+  } else if(type==='hat'){
+    const buf=ac.createBuffer(1,ac.sampleRate*.04,ac.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const src=ac.createBufferSource(), g=ac.createGain(), f=ac.createBiquadFilter();
+    src.buffer=buf; f.type='highpass'; f.frequency.value=8000;
+    g.gain.setValueAtTime(.18,when); g.gain.exponentialRampToValueAtTime(.001,when+.04);
+    src.connect(f); f.connect(g); g.connect(masterGain); src.start(when); src.stop(when+.05);
+  } else if(type==='openhat'){
+    const buf=ac.createBuffer(1,ac.sampleRate*.15,ac.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length*.6);
+    const src=ac.createBufferSource(), g=ac.createGain(), f=ac.createBiquadFilter();
+    src.buffer=buf; f.type='highpass'; f.frequency.value=6000;
+    g.gain.setValueAtTime(.22,when); g.gain.exponentialRampToValueAtTime(.001,when+.15);
+    src.connect(f); f.connect(g); g.connect(masterGain); src.start(when); src.stop(when+.18);
+  }
+}
+function mkChord(freqs,gainVal,when,dur,type='square'){
+  freqs.forEach((f,i)=>mkOsc(type,f,gainVal/(freqs.length*.8),when,dur,(i%3-.8)*.4));
+}
+
+// ── Note frequency table ──────────────────────────────────────
+const NOTE={
+  C2:65.4,D2:73.4,E2:82.4,F2:87.3,G2:98,A2:110,B2:123.5,
+  C3:130.8,D3:146.8,E3:164.8,F3:174.6,G3:196,A3:220,Bb3:233.1,B3:246.9,
+  C4:261.6,Cs4:277.2,D4:293.7,Eb4:311.1,E4:329.6,F4:349.2,Fs4:370,G4:392,Ab4:415.3,A4:440,Bb4:466.2,B4:493.9,
+  C5:523.3,Cs5:554.4,D5:587.3,Eb5:622.3,E5:659.3,F5:698.5,Fs5:740,G5:784,Ab5:830.6,A5:880,Bb5:932.3,B5:987.8,
+  C6:1046.5,D6:1174.7,E6:1318.5,G6:1568
+};
+
+// ── LEVEL TRACKS ─────────────────────────────────────────────
+// Each track is a function(startTime) that schedules one loop
+// Returns loop duration in seconds
+
+const TRACKS = [
+
+  // ── Level 1: STEREO MADNESS — upbeat electronic ──────────
+  function stereoMadness(t0){
+    const BPM=140, B=60/BPM, bar=B*4;
+    // Melody (lead square)
+    const mel=[
+      NOTE.E5,NOTE.E5,NOTE.G5,NOTE.E5, NOTE.D5,NOTE.D5,NOTE.F5,NOTE.D5,
+      NOTE.C5,NOTE.C5,NOTE.E5,NOTE.G5, NOTE.A5,NOTE.G5,NOTE.E5,NOTE.C5
+    ];
+    mel.forEach((n,i)=>{const t=t0+i*B*.5;mkOsc('square',n,.12,t,B*.45,-0.2);});
+    // Harmony
+    const harm=[NOTE.C5,NOTE.C5,NOTE.E5,NOTE.C5,NOTE.Bb4,NOTE.Bb4,NOTE.D5,NOTE.Bb4,
+                NOTE.G4,NOTE.G4,NOTE.B4,NOTE.D5,NOTE.F5,NOTE.E5,NOTE.C5,NOTE.G4];
+    harm.forEach((n,i)=>{const t=t0+i*B*.5+B*.1;mkOsc('triangle',n,.07,t,B*.4,.3);});
+    // Bass line
+    const bass=[NOTE.C3,NOTE.C3,NOTE.G2,NOTE.G2,NOTE.Bb2,NOTE.Bb2,NOTE.F2,NOTE.F2];
+    bass.forEach((n,i)=>{const t=t0+i*B;mkBass(n,.28,t,B*.85);});
+    // Chords
+    for(let i=0;i<4;i++){
+      const ct=t0+i*bar;
+      mkChord([NOTE.C4,NOTE.E4,NOTE.G4],.09,ct,bar*.48,'triangle');
+      mkChord([NOTE.G3,NOTE.B3,NOTE.D4],.09,ct+bar/2,bar*.48,'triangle');
+    }
+    // Drums
+    for(let i=0;i<4;i++){
+      const bt=t0+i*bar;
+      for(let s=0;s<8;s++){
+        mkDrum('kick',bt+s*B*.5);
+        if(s%2===1) mkDrum('snare',bt+s*B*.5);
+        mkDrum('hat',bt+s*B*.5+B*.25);
+      }
+    }
+    return bar*4;
+  },
+
+  // ── Level 2: BACK ON TRACK — harder electro ──────────────
+  function backOnTrack(t0){
+    const BPM=150, B=60/BPM, bar=B*4;
+    const mel=[
+      NOTE.A5,NOTE.G5,NOTE.E5,NOTE.A5, NOTE.G5,NOTE.E5,NOTE.D5,NOTE.E5,
+      NOTE.F5,NOTE.E5,NOTE.D5,NOTE.C5, NOTE.D5,NOTE.E5,NOTE.G5,NOTE.A5
+    ];
+    mel.forEach((n,i)=>{const t=t0+i*B*.5;mkOsc('sawtooth',n,.09,t,B*.38,-.15);});
+    // Counter melody
+    const cnt=[NOTE.E5,0,NOTE.D5,0,NOTE.C5,NOTE.D5,0,NOTE.E5,
+               NOTE.F5,0,NOTE.E5,0,NOTE.D5,0,NOTE.C5,0];
+    cnt.forEach((n,i)=>{if(!n)return;const t=t0+i*B*.5;mkOsc('triangle',n,.06,t,B*.3,.35);});
+    // Bass
+    const bass=[NOTE.A2,NOTE.A2,NOTE.E2,NOTE.E2,NOTE.F2,NOTE.F2,NOTE.E2,NOTE.D2];
+    bass.forEach((n,i)=>{const t=t0+i*B;mkBass(n,.3,t,B*.9);});
+    // Stab chords — every half bar
+    for(let i=0;i<8;i++){
+      const ct=t0+i*bar/2;
+      const ch=[[NOTE.A3,NOTE.C4,NOTE.E4],[NOTE.E3,NOTE.G3,NOTE.B3],
+                [NOTE.F3,NOTE.A3,NOTE.C4],[NOTE.E3,NOTE.G3,NOTE.B3]][i%4];
+      mkChord(ch,.11,ct,bar*.22,'sawtooth');
+    }
+    // Drums — harder pattern
+    for(let i=0;i<4;i++){
+      const bt=t0+i*bar;
+      for(let s=0;s<8;s++){
+        if(s===0||s===2||s===4||s===6||s===7) mkDrum('kick',bt+s*B*.5);
+        if(s%2===1) mkDrum('snare',bt+s*B*.5);
+        mkDrum('hat',bt+s*B*.25);
+      }
+      mkDrum('openhat',bt+bar*.375);
+    }
+    return bar*4;
+  },
+
+  // ── Level 3: DRY OUT — desert/aggressive ─────────────────
+  function dryOut(t0){
+    const BPM=160, B=60/BPM, bar=B*4;
+    // Driving melody
+    const mel=[
+      NOTE.E5,NOTE.Fs5,NOTE.G5,NOTE.Fs5, NOTE.E5,NOTE.D5,NOTE.B4,NOTE.A4,
+      NOTE.G4,NOTE.A4,NOTE.B4,NOTE.D5,   NOTE.E5,NOTE.Fs5,NOTE.G5,NOTE.A5
+    ];
+    mel.forEach((n,i)=>{const t=t0+i*B*.5;mkOsc('square',n,.11,t,B*.42,-.25);});
+    // Low octave echo
+    mel.forEach((n,i)=>{const t=t0+i*B*.5+B*.08;mkOsc('triangle',n/2,.05,t,B*.4,.25);});
+    // Bass — aggressive sawtooth
+    const bass=[NOTE.E2,NOTE.E2,NOTE.B2,NOTE.B2,NOTE.G2,NOTE.G2,NOTE.A2,NOTE.A2];
+    bass.forEach((n,i)=>{const t=t0+i*B;mkBass(n,.32,t,B*.88);});
+    // Riff chords
+    for(let i=0;i<4;i++){
+      const ct=t0+i*bar;
+      mkChord([NOTE.E3,NOTE.G3,NOTE.B3],.1,ct,bar*.35,'sawtooth');
+      mkChord([NOTE.B2,NOTE.D3,NOTE.Fs3],.1,ct+bar*.5,bar*.35,'sawtooth');
+    }
+    // Hard drums
+    for(let i=0;i<4;i++){
+      const bt=t0+i*bar;
+      for(let s=0;s<8;s++){
+        if(s===0||s===1||s===4||s===5) mkDrum('kick',bt+s*B*.5);
+        if(s===2||s===3||s===6||s===7) mkDrum('snare',bt+s*B*.5);
+        mkDrum('hat',bt+s*B*.25);
+      }
+      mkDrum('openhat',bt+bar*.25);
+      mkDrum('openhat',bt+bar*.75);
+    }
+    return bar*4;
+  },
+
+  // ── Level 4: BASE AFTER BASE — techy/industrial ──────────
+  function baseAfterBase(t0){
+    const BPM=155, B=60/BPM, bar=B*4;
+    // Arpeggiated lead
+    const arp=[
+      NOTE.C5,NOTE.E5,NOTE.G5,NOTE.B4, NOTE.D5,NOTE.F5,NOTE.A5,NOTE.C5,
+      NOTE.Bb4,NOTE.D5,NOTE.F5,NOTE.Ab5,NOTE.G4,NOTE.B4,NOTE.D5,NOTE.G5
+    ];
+    arp.forEach((n,i)=>{const t=t0+i*B*.5;mkOsc('square',n,.1,t,B*.3,(i%2===0?-.3:.3));});
+    // Pad (slow triangle chords)
+    for(let i=0;i<2;i++){
+      mkChord([NOTE.C4,NOTE.E4,NOTE.G4,NOTE.B4],.06,t0+i*bar*2,bar*1.8,'triangle');
+      mkChord([NOTE.G3,NOTE.B3,NOTE.D4,NOTE.F4],.06,t0+i*bar*2+bar,bar*.9,'triangle');
+    }
+    // Bass
+    const bass=[NOTE.C2,NOTE.C2,NOTE.G2,NOTE.G2,NOTE.Bb2,NOTE.Bb2,NOTE.G2,NOTE.F2];
+    bass.forEach((n,i)=>{const t=t0+i*B;mkBass(n,.3,t,B*.92);});
+    // Industrial drums
+    for(let i=0;i<4;i++){
+      const bt=t0+i*bar;
+      for(let s=0;s<16;s++){
+        if(s%4===0) mkDrum('kick',bt+s*B*.25);
+        if(s%4===2) mkDrum('snare',bt+s*B*.25);
+        if(s%2===1) mkDrum('hat',bt+s*B*.25);
+      }
+      mkDrum('openhat',bt+bar*.5);
+    }
+    return bar*4;
+  },
+
+  // ── Level 5: CAN'T LET GO — intense synth-wave ───────────
+  function cantLetGo(t0){
+    const BPM=170, B=60/BPM, bar=B*4;
+    // Fast intense melody
+    const mel=[
+      NOTE.Eb5,NOTE.F5,NOTE.G5,NOTE.Bb5, NOTE.Ab5,NOTE.G5,NOTE.F5,NOTE.Eb5,
+      NOTE.D5,NOTE.Eb5,NOTE.F5,NOTE.G5,  NOTE.Bb5,NOTE.Ab5,NOTE.G5,NOTE.F5,
+      NOTE.Eb5,NOTE.Eb5,NOTE.G5,NOTE.Bb5,NOTE.C6,NOTE.Bb5,NOTE.Ab5,NOTE.G5,
+      NOTE.F5,NOTE.G5,NOTE.Ab5,NOTE.Bb5, NOTE.C6,NOTE.Bb5,NOTE.Ab5,NOTE.F5
+    ];
+    mel.forEach((n,i)=>{const t=t0+i*B*.5;mkOsc('sawtooth',n,.1,t,B*.36,(i%3-1)*.35);});
+    // Synth stabs
+    for(let i=0;i<8;i++){
+      const ct=t0+i*bar/2;
+      const ch=[[NOTE.Eb3,NOTE.G3,NOTE.Bb3],[NOTE.F3,NOTE.Ab3,NOTE.C4],
+                [NOTE.G3,NOTE.Bb3,NOTE.D4],[NOTE.Bb2,NOTE.D3,NOTE.F3]][i%4];
+      mkChord(ch,.12,ct,bar*.18,'sawtooth');
+    }
+    // Bass pumping
+    const bass=[NOTE.Eb2,NOTE.Eb2,NOTE.Bb2,NOTE.Bb2,NOTE.Ab2,NOTE.Ab2,NOTE.Bb2,NOTE.F2];
+    bass.forEach((n,i)=>{const t=t0+i*B;mkBass(n,.34,t,B*.9);});
+    // Pounding drums
+    for(let i=0;i<4;i++){
+      const bt=t0+i*bar;
+      for(let s=0;s<8;s++){
+        mkDrum('kick',bt+s*B*.5);
+        if(s%2===1) mkDrum('snare',bt+s*B*.5);
+        mkDrum('hat',bt+s*B*.25);
+        if(s===3||s===7) mkDrum('openhat',bt+s*B*.5);
+      }
+    }
+    return bar*8; // longer loop
+  }
+];
+
+// ── Music scheduler (loop with lookahead) ─────────────────────
+let scheduleTimer=null, nextLoopStart=0, scheduledLv=-1;
+
+function scheduleNextLoop(){
+  if(!musicPlaying||muteState) return;
+  const ac=getAC();
+  const loopDur=TRACKS[lv](nextLoopStart);
+  nextLoopStart+=loopDur;
+  // Schedule next iteration slightly before end
+  const remaining=(nextLoopStart-ac.currentTime)*1000-200;
+  scheduleTimer=setTimeout(scheduleNextLoop, Math.max(50,remaining));
+}
+
+function startMusic(){
+  stopMusic();
+  try {
+    const ac=getAC();
+    musicPlaying=true;
+    scheduledLv=lv;
+    nextLoopStart=ac.currentTime+.05;
+    scheduleNextLoop();
+  } catch(e){ console.warn('Audio error',e); }
+}
+
+function stopMusic(){
+  musicPlaying=false;
+  if(scheduleTimer){ clearTimeout(scheduleTimer); scheduleTimer=null; }
+}
+
+function toggleMute(){
+  muteState=!muteState;
+  if(masterGain) masterGain.gain.value=muteState?0:.7;
+  document.getElementById('muteBtn').textContent=muteState?'🔇':'🔊';
+  if(!muteState && phase==='play') startMusic();
+}
+
+// ── Sound FX ─────────────────────────────────────────────────
+function sfxJump(){
+  try{
+    const ac=getAC();
+    const t=ac.currentTime;
+    mkOsc('sine',320,.12,t,.06);
+    mkOsc('sine',480,.08,t+.04,.05);
+  }catch(e){}
+}
+function sfxDeath(){
+  try{
+    const ac=getAC();
+    const t=ac.currentTime;
+    mkOsc('sawtooth',200,.18,t,.04);
+    mkOsc('sawtooth',150,.15,t+.03,.06);
+    mkOsc('sawtooth',80,.12,t+.07,.1);
+    // Noise burst
+    const buf=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const src=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();
+    src.buffer=buf;f.type='lowpass';f.frequency.value=800;
+    g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);
+    src.connect(f);f.connect(g);g.connect(masterGain);src.start(t);src.stop(t+.22);
+  }catch(e){}
+}
+function sfxWin(){
+  try{
+    const ac=getAC();
+    const t=ac.currentTime;
+    const seq=[NOTE.C5,NOTE.E5,NOTE.G5,NOTE.C6];
+    seq.forEach((n,i)=>{mkOsc('square',n,.15,t+i*.12,.18);});
+    mkChord([NOTE.C4,NOTE.E4,NOTE.G4,NOTE.C5],.12,t+.5,.6,'triangle');
+  }catch(e){}
+}
+function sfxOrb(){
+  try{
+    const ac=getAC();
+    const t=ac.currentTime;
+    mkOsc('sine',880,.15,t,.03);
+    mkOsc('sine',1320,.1,t+.02,.04);
+  }catch(e){}
+}
+
+// ════════════════════════════════════════════════════════════════
+//  BOOT
+// ════════════════════════════════════════════════════════════════
+initGame();
+loop();
+</script>
+</body>
+</html>
